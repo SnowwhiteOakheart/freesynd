@@ -14,6 +14,10 @@ Make it playable with modern controls and high-resolution screens.
 - High framerate. If you have a 144 Hz monitor scrolling is 144 fps (for example).
 - Faster menu transitions.
 - Press key 1-4 to select agent. Double press key 1-4 to center on agent.
+- Scroll mouse wheel in-game to zoom integer scale factor live.
+- Press Alt+Enter to toggle fullscreen / windowed mode (with HiDPI support and crisp nearest-neighbor scaling).
+- Working music volume control (`Shift +` / `Shift -`), fixed `F1`-`F8` inventory hotkeys, and focus-loss input reset.
+- Native Windows MSVC x64 + Ninja build support alongside macOS and mingw64.
 - Build on macOS with Windows x64 (mingw64) cross-compile.
 
 All credits to the original FreeSynd authors and Bullfrog.
