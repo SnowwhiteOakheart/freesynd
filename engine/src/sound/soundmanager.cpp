@@ -117,32 +117,51 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
     uint8 *tabDataOri = fs_utl::File::loadOriginalFile(tabFile, tabSize);
     uint8 *soundDataOri = fs_utl::File::loadOriginalFile(datFile, datSize);
 
+    if (!tabDataOri || !soundDataOri) {
+        delete[] tabDataOri;
+        delete[] soundDataOri;
+        return;
+    }
+
+    if (tabSize <= static_cast<size_t>(tabentry_startoffset_)) {
+        delete[] tabDataOri;
+        delete[] soundDataOri;
+        return;
+    }
+
     uint8 *tabData = tabDataOri;
     uint8 *soundData = soundDataOri;
 
     tabData += tabentry_startoffset_;
-    uint32_t offset = 0;
+    size_t offset = 0;
 
-    for (int i = 0; i < int(tabSize) - tabentry_offset_;
-        i += tabentry_offset_)
+    for (size_t i = 0;
+        static_cast<size_t>(tabentry_startoffset_) + i + 4 <= tabSize;
+        i += static_cast<size_t>(tabentry_offset_))
     {
         uint32_t soundsize = fs_utl::READ_LE_UINT32(tabData);
+        if (offset + soundsize > datSize) {
+            FSERR(Log::k_FLG_SND, "SoundManager", "loadSounds", ("Sound entry exceeds DAT file size"))
+            break;
+        }
 
         // Samples with size < 144 are bogus
         if (soundsize > 144) {
             sounds.push_back(audio_->createSound());
             uint8 *sample = new uint8[soundsize];
             memcpy(sample, soundData, soundsize);
-            // patching wrong sample rate
-            if (sounds.size() == 13)
-                sample[0x1e] = 0x9c;
-            else if (sounds.size() == 24)
-                sample[0x1e] = 0x9c;
-            else if (sounds.size() == 25)
-                sample[0x1e] = 0x38;
+            // patching wrong sample rate (Creative Voice File sound data block type 1)
+            if (soundsize > 0x1e && sample[0x1a] == 1) {
+                if (sounds.size() == 13)
+                    sample[0x1e] = 0x9c;
+                else if (sounds.size() == 24)
+                    sample[0x1e] = 0x9c;
+                else if (sounds.size() == 25)
+                    sample[0x1e] = 0x38;
+            }
 
             sounds.back()->loadSound(sample, soundsize);
-            LOG(Log::k_FLG_SND, "SoundManager", "loadSounds", ("Sound loaded at offset %d", i))
+            LOG(Log::k_FLG_SND, "SoundManager", "loadSounds", ("Sound loaded at offset %zu", i))
             delete []sample;
         }
         soundData += soundsize;

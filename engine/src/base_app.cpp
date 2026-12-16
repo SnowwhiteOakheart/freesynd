@@ -56,9 +56,7 @@ int CliParam::parseCommandLine(int argc, char *argv[]) {
 #endif
     app.add_option("-u,--user", userConfPath_, desc)->option_text("<path>");
 
-#ifdef _DEBUG
     app.add_option("-l,--log", logMask_, "Apply the specified log flags separated by colon.")->option_text("<flag>");
-#endif
     // Add options from subclasses
     addOptions(app);
 
@@ -220,6 +218,7 @@ int BaseApp::run() {
             menus_.handleEvent(fsEvt);
         }
         if (diff_ticks == 0) {
+            system_->delay(1);
             continue;
         }
         system_->clearScreen();

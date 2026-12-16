@@ -1030,7 +1030,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
 #endif
     else if (key.keyCode >= fs_eng::kKeyCode_F1 && key.keyCode <= fs_eng::kKeyCode_F8) {
         // Those keys are direct access to inventory
-        uint8_t weapon_idx = (uint8_t) key.keyCode - (uint8_t) fs_eng::kKeyCode_F5;
+        uint8_t weapon_idx = static_cast<uint8_t>(key.keyCode - fs_eng::kKeyCode_F1);
         handleWeaponSelection(weapon_idx, ctrl);
         return true;
     } else if ((key.keyCode == fs_eng::kKeyCode_D) && ctrl && mission_->isRunning()) { // selected agents are killed with 'd'

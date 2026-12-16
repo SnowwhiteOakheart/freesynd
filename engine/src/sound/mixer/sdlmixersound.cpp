@@ -56,6 +56,9 @@ SdlMixerSound::~SdlMixerSound()
  */
 void SdlMixerSound::play(int channel, int loops) const
 {
+    if (!sound_data_) {
+        return;
+    }
     int ret = Mix_PlayChannel(channel, sound_data_, loops);
     if (ret < 0) {
         FSERR(Log::k_FLG_SND, "SdlMixerSound", "play", ("Failed to play sound on channel %d.", channel));
@@ -80,6 +83,9 @@ void SdlMixerSound::stop(int channel) const
  */
 bool SdlMixerSound::setVolume(int volume)
 {
+    if (!sound_data_) {
+        return false;
+    }
     int ret = Mix_VolumeChunk(sound_data_, volume);
     if (ret < 0) {
         FSERR(Log::k_FLG_SND, "SdlMixerSound", "setVolume", ("Failed setting volume on Sound."));

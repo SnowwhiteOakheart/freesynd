@@ -20,6 +20,9 @@
 
 #include "sdlmixeraudio.h"
 
+#include <algorithm>
+#include <vector>
+
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include "adlmidi.h"
@@ -42,6 +45,11 @@ static struct ADLMIDI_AudioFormat s_audioFormat;
  */
 static struct ADL_MIDIPlayer    *pMidiPlayer = NULL;
 
+//! Current music volume (0..MIX_MAX_VOLUME), applied in fs_audio_callback
+static int s_musicVolume = MIX_MAX_VOLUME;
+//! Obtained SDL audio format used for volume mixing
+static Uint16 s_obtainedFormat = MIX_DEFAULT_FORMAT;
+
 /**
  * This is the audio callback function that SDL_Mixer will call when playing the music.
  * Here you have to copy the data of your audio buffer into the
@@ -51,24 +59,48 @@ static struct ADL_MIDIPlayer    *pMidiPlayer = NULL;
  */
 void fs_audio_callback(void *midi_player, Uint8 *stream, int len)
 {
-    if (!is_playing)
+    if (!is_playing || len <= 0)
       return;
+
+    if (s_musicVolume <= 0) {
+        SDL_memset(stream, 0, static_cast<size_t>(len));
+        return;
+    }
 
     struct ADL_MIDIPlayer* p = (struct ADL_MIDIPlayer*)midi_player;
 
     /* Convert bytes length into total count of samples in all channels */
     int samples_count = len / s_audioFormat.containerSize;
 
-    /* Take some samples from the ADLMIDI */
-    samples_count = adl_playFormat(p, samples_count,
-                                   stream,
-                                   stream + s_audioFormat.containerSize,
-                                   &s_audioFormat);
+    if (s_musicVolume >= MIX_MAX_VOLUME) {
+        /* Take some samples from the ADLMIDI */
+        samples_count = adl_playFormat(p, samples_count,
+                                       stream,
+                                       stream + s_audioFormat.containerSize,
+                                       &s_audioFormat);
 
-    if(samples_count <= 0)
-    {
-        is_playing = 0;
-        SDL_memset(stream, 0, len);
+        if (samples_count <= 0) {
+            is_playing = 0;
+            SDL_memset(stream, 0, static_cast<size_t>(len));
+        }
+    } else {
+        static std::vector<Uint8> tmpBuf;
+        if (tmpBuf.size() < static_cast<size_t>(len)) {
+            tmpBuf.resize(static_cast<size_t>(len));
+        }
+
+        samples_count = adl_playFormat(p, samples_count,
+                                       tmpBuf.data(),
+                                       tmpBuf.data() + s_audioFormat.containerSize,
+                                       &s_audioFormat);
+
+        SDL_memset(stream, 0, static_cast<size_t>(len));
+        if (samples_count <= 0) {
+            is_playing = 0;
+        } else {
+            SDL_MixAudioFormat(stream, tmpBuf.data(), s_obtainedFormat,
+                               static_cast<Uint32>(len), s_musicVolume);
+        }
     }
 }
 
@@ -174,6 +206,7 @@ void SdlMixerAudio::initObtainedAudioFormat() {
     static Uint16 obtainedFormat; /* Format of the audio device */
 
     Mix_QuerySpec(NULL, &obtainedFormat, NULL);
+    s_obtainedFormat = obtainedFormat;
 
     switch(obtainedFormat)
     {
@@ -235,7 +268,8 @@ bool SdlMixerAudio::quit(void) {
 void SdlMixerAudio::setMusicVolume(int volume)
 {
     if (initialized_) {
-        Mix_VolumeMusic(volume);
+        s_musicVolume = std::clamp(volume, 0, MIX_MAX_VOLUME);
+        Mix_VolumeMusic(s_musicVolume);
     }
 }
 
@@ -245,9 +279,7 @@ void SdlMixerAudio::setMusicVolume(int volume)
  */
 int SdlMixerAudio::getMusicVolume() {
     if (initialized_) {
-        // Using -1 as argument does not change
-        // the volume but returns its level
-        return Mix_VolumeMusic(-1);
+        return s_musicVolume;
     } else {
         return -1;
     }
