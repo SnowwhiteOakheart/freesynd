@@ -66,15 +66,15 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
 
             cut.addMod(&legV1);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 62 );
+            REQUIRE( cut.speed() == 55 );
 
             cut.addMod(&legV2);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 75 );
+            REQUIRE( cut.speed() == 60 );
 
             cut.addMod(&legV3);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 87 );
+            REQUIRE( cut.speed() == 65 );
         }
     }
 }
