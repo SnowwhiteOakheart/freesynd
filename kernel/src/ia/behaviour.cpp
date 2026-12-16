@@ -26,6 +26,8 @@
 #include "fs-kernel/ia/behaviour.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 
 #include "fs-kernel/model/ped.h"
 #include "fs-kernel/model/squad.h"
@@ -47,6 +49,39 @@ const int PoliceBehaviourComponent::kPoliceScoutDistance = 1500;
 const int PoliceBehaviourComponent::kPolicePendingTime = 1500;
 const int PlayerHostileBehaviourComponent::kMaxIntelRange = 3584;
 const int PlayerHostileBehaviourComponent::kAllyAlertRange = 2048;
+
+namespace {
+
+int64_t squaredDistance(const WorldPoint &a, const WorldPoint &b) {
+    int64_t dx = static_cast<int64_t>(a.x) - b.x;
+    int64_t dy = static_cast<int64_t>(a.y) - b.y;
+    int64_t dz = static_cast<int64_t>(a.z) - b.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+PedInstance *findNearestVisibleSquadMember(Mission *pMission, PedInstance *pPed, int detectionRange) {
+    WorldPoint pedPosW(pPed->position());
+    PedInstance *pNearest = nullptr;
+    int64_t bestDistSq = std::numeric_limits<int64_t>::max();
+
+    for (size_t i = 0; i < pMission->getSquad()->size(); i++) {
+        PedInstance *pAgent = pMission->getSquad()->member(i);
+        if (!pAgent || !pAgent->isAlive())
+            continue;
+        if (!pPed->isCloseTo(pAgent, detectionRange))
+            continue;
+        WorldPoint targetPosW(pAgent->position());
+        int64_t distSq = squaredDistance(pedPosW, targetPosW);
+        if (distSq < bestDistSq &&
+            pMission->checkBlockedByTile(pedPosW, &targetPosW, false, detectionRange) == 1) {
+            bestDistSq = distSq;
+            pNearest = pAgent;
+        }
+    }
+    return pNearest;
+}
+
+} // namespace
 
 Behaviour::~Behaviour() {
     destroyComponents();
@@ -200,6 +235,9 @@ PedInstance * AgentDefenseBehaviourComponent::findNearestArmedHostile(Mission *p
     // we check all live armed peds directly. Skip our own agents and
     // persuaded peds (friendlies who happen to be armed).
     WorldPoint pedPosW(pPed->position());
+    PedInstance *pNearest = nullptr;
+    int64_t bestDistSq = std::numeric_limits<int64_t>::max();
+
     for (size_t i = 0; i < pMission->numPeds(); i++) {
         PedInstance *pOther = pMission->ped(i);
         if (!pOther->isAlive() || !pOther->isArmed())
@@ -216,10 +254,14 @@ PedInstance * AgentDefenseBehaviourComponent::findNearestArmedHostile(Mission *p
         // floors. checkBlockedByTile does a 3D ray trace so floor/ceiling
         // tiles block cross-level shots
         WorldPoint targetPosW(pOther->position());
-        if (pMission->checkBlockedByTile(pedPosW, &targetPosW, false, range) == 1)
-            return pOther;
+        int64_t distSq = squaredDistance(pedPosW, targetPosW);
+        if (distSq < bestDistSq &&
+            pMission->checkBlockedByTile(pedPosW, &targetPosW, false, range) == 1) {
+            bestDistSq = distSq;
+            pNearest = pOther;
+        }
     }
-    return NULL;
+    return pNearest;
 }
 
 
@@ -698,10 +740,17 @@ void PlayerHostileBehaviourComponent::execute(const Behaviour::BehaviourParam &p
             pWait->setWarnBehaviour(true);
             param.pPed->addMovementAction(pWait, false);
         } else if (param.pPed->isUsingWeapon()) {
-            // While actively shooting, keep tracking the target's current position.
+            // While actively shooting, keep tracking the target's current position,
+            // and stop shooting if line of sight is blocked so we resume pursuing.
+            WorldPoint pedPosW(param.pPed->position());
             WorldPoint targetPosW(pTarget_->position());
-            param.pPed->updateShootingTarget(targetPosW);
-            param.pPed->setDirectionTowardObject(*pTarget_);
+            int range = computeDetectionRange(param.pPed);
+            if (param.pMission->checkBlockedByTile(pedPosW, &targetPosW, false, range) != 1) {
+                param.pPed->stopShooting();
+            } else {
+                param.pPed->updateShootingTarget(targetPosW);
+                param.pPed->setDirectionTowardObject(*pTarget_);
+            }
         }
     } else if (status_ == kHostileStatusCheckForDefault) {
         // check if there is a nearby enemy
@@ -745,21 +794,7 @@ int PlayerHostileBehaviourComponent::computeDetectionRange(PedInstance *pPed) {
  * Find a visible player agent within perception-scaled range.
  */
 PedInstance * PlayerHostileBehaviourComponent::findVisiblePlayerAgent(Mission *pMission, PedInstance *pPed) {
-    int detectionRange = computeDetectionRange(pPed);
-    WorldPoint pedPosW(pPed->position());
-
-    for (size_t i = 0; i < pMission->getSquad()->size(); i++) {
-        PedInstance *pAgent = pMission->getSquad()->member(i);
-        if (!pAgent || !pAgent->isAlive())
-            continue;
-        if (!pPed->isCloseTo(pAgent, detectionRange))
-            continue;
-        // Line-of-sight check: must have clear path to target
-        WorldPoint targetPosW(pAgent->position());
-        if (pMission->checkBlockedByTile(pedPosW, &targetPosW, false, detectionRange) == 1)
-            return pAgent;
-    }
-    return NULL;
+    return findNearestVisibleSquadMember(pMission, pPed, computeDetectionRange(pPed));
 }
 
 void PlayerHostileBehaviourComponent::alertToEnemy(PedInstance *pOwner, PedInstance *pTarget) {
@@ -924,21 +959,7 @@ int GuardAreaBehaviourComponent::computeDetectionRange(PedInstance *pPed) {
 }
 
 PedInstance * GuardAreaBehaviourComponent::findVisibleEnemy(Mission *pMission, PedInstance *pPed) {
-    int detectionRange = computeDetectionRange(pPed);
-    WorldPoint pedPosW(pPed->position());
-
-    // Scan player squad members (like PlayerHostileBehaviourComponent)
-    for (size_t i = 0; i < pMission->getSquad()->size(); i++) {
-        PedInstance *pAgent = pMission->getSquad()->member(i);
-        if (!pAgent || !pAgent->isAlive())
-            continue;
-        if (!pPed->isCloseTo(pAgent, detectionRange))
-            continue;
-        WorldPoint targetPosW(pAgent->position());
-        if (pMission->checkBlockedByTile(pedPosW, &targetPosW, false, detectionRange) == 1)
-            return pAgent;
-    }
-    return NULL;
+    return findNearestVisibleSquadMember(pMission, pPed, computeDetectionRange(pPed));
 }
 
 }
