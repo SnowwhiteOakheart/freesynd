@@ -154,6 +154,10 @@ public:
     void mouseDownEvent(Point2D point, int button);
     //! Handles mouse button released
     void mouseUpEvent(Point2D point, int button);
+    //! Handles mouse wheel scrolled
+    void mouseWheelEvent(int deltaY);
+    //! Handles window focus lost
+    void focusLostEvent();
 
     virtual bool handleTick([[maybe_unused]] uint32_t elapsed) { return true; }
 
@@ -194,6 +198,8 @@ protected:
     virtual bool handleMouseDown([[maybe_unused]] Point2D point, [[maybe_unused]] int button) { return false; }
     virtual void handleMouseUp([[maybe_unused]] Point2D point, [[maybe_unused]] int button) {}
     virtual void handleMouseMotion([[maybe_unused]] Point2D point, [[maybe_unused]] uint32_t state) {}
+    virtual void handleMouseWheel([[maybe_unused]] int deltaY) {}
+    virtual void handleFocusLost() {}
     //! Handle key that where pressed but not assigned to any actions
     virtual bool handleUnMappedKey([[maybe_unused]] const FS_Key key) { return false;}
     //! Handle modifier key released (e.g. Ctrl released stops panning)

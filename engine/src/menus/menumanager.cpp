@@ -469,6 +469,16 @@ void MenuManager::handleEvent(const FS_Event& evt) {
             current_->keyUpEvent(evt.key.key);
         }
         break;
+    case EVT_MSE_WHEEL:
+        if (current_ && !drop_events_) {
+            current_->mouseWheelEvent(evt.wheel.y);
+        }
+        break;
+    case EVT_FOCUS_LOST:
+        if (current_) {
+            current_->focusLostEvent();
+        }
+        break;
     case EVT_NONE:
         break;
     }

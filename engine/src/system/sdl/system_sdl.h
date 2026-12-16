@@ -69,6 +69,10 @@ public:
     bool resetViewport() override;
     //! @copydoc System::setNativeAspectRatio()
     void setNativeAspectRatio(bool native) override;
+    //! @copydoc System::toggleFullscreen()
+    void toggleFullscreen() override;
+    //! @copydoc System::adjustScaleFactor()
+    void adjustScaleFactor(int delta) override;
     //! @copydoc System::getGameHeight()
     int getGameHeight() const override { return gameHeight_; }
     //! @copydoc System::getGameWidth()
@@ -133,6 +137,8 @@ protected:
 
     //! Sets the key arguments with some key codes
     void fillKeyEvent(SDL_Keysym sym, FS_Event &evtOut);
+    //! Compute default integer scale factor for gameplay based on output size
+    int computeAutoScaleFactor(int outW, int outH) const;
     //! Compute the centered 4:3 integer-scaled destination rect for the game texture
     void calculateGameViewport();
     //! (Re)create the offscreen game texture at 640 x gameHeight_
@@ -168,6 +174,8 @@ protected:
     int gameHeight_;
     //! Current game texture width: kScreenWidth in menu mode, dynamic in gameplay
     int gameWidth_;
+    //! Runtime gameplay scale factor override (0 = use config / auto)
+    int runtimeScaleFactor_ = 0;
 
     /*!
      * A texture that holds all cursors images.

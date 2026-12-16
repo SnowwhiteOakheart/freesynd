@@ -45,7 +45,9 @@ enum FS_EventType {
     EVT_MSE_UP = 3,
     EVT_MSE_DOWN = 4,
     EVT_KEY_DOWN = 5,
-    EVT_KEY_UP = 6
+    EVT_KEY_UP = 6,
+    EVT_MSE_WHEEL = 7,
+    EVT_FOCUS_LOST = 8
 };
 
 /** The "quit requested" event */
@@ -73,6 +75,15 @@ struct FS_KeyEvent {
     int keyMods;
 };
 
+struct FS_MouseWheelEvent {
+    FS_EventType type;    /**< EVT_MSE_WHEEL */
+    int32_t x, y;
+};
+
+struct FS_FocusLostEvent {
+    FS_EventType type;    /**< EVT_FOCUS_LOST */
+};
+
 /** General event structure */
 union FS_Event {
     FS_EventType type;
@@ -81,6 +92,8 @@ union FS_Event {
     FS_MouseMotionEvent motion;
     FS_MouseButtonEvent button;
     FS_KeyEvent key;
+    FS_MouseWheelEvent wheel;
+    FS_FocusLostEvent focusLost;
 };
 
 /*!
@@ -107,6 +120,10 @@ public:
     virtual bool resetViewport() = 0;
     //! Switch between 4:3 stretched (menus) and native 8:5 (gameplay) scaling
     virtual void setNativeAspectRatio(bool native) = 0;
+    //! Toggle between fullscreen desktop and windowed mode
+    virtual void toggleFullscreen() {}
+    //! Adjust gameplay integer scale factor by delta (+1 zoom in, -1 zoom out)
+    virtual void adjustScaleFactor([[maybe_unused]] int delta) {}
     //! Returns the current game texture height (400 in menu mode, dynamic in gameplay)
     virtual int getGameHeight() const = 0;
     //! Returns the current game texture width (640 in menu mode, dynamic in gameplay)

@@ -56,6 +56,8 @@ protected:
     void handleMouseMotion(Point2D point, uint32_t state) override;
     bool handleMouseDown(Point2D point, int button) override;
     void handleMouseUp(Point2D point, int button) override;
+    void handleMouseWheel(int deltaY) override;
+    void handleFocusLost() override;
     //! Handles the user's click on weapon selector
     void handleClickOnWeaponSelector(Point2D point, int button);
     //! sets IPA level for defined agent, selector

@@ -458,6 +458,16 @@ void Menu::mouseUpEvent(Point2D point, int button)
     handleMouseUp(point, button);
 }
 
+void Menu::mouseWheelEvent(int deltaY)
+{
+    handleMouseWheel(deltaY);
+}
+
+void Menu::focusLostEvent()
+{
+    handleFocusLost();
+}
+
 MenuFont * Menu::getMenuFont(FontManager::EFontSize size) {
     return menu_manager_->fonts().getMenuFont(size);
 }

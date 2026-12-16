@@ -939,6 +939,35 @@ void GameplayMenu::handleKeyUp(const fs_eng::FS_Key key) {
     }
 }
 
+void GameplayMenu::handleFocusLost() {
+    tabHeld_ = false;
+    isLeftButtonDown_ = false;
+    if (isPanning_) {
+        stopPanning();
+    }
+    if (isPlayerShooting_) {
+        stopShootingEvent();
+    }
+}
+
+void GameplayMenu::handleMouseWheel(int deltaY) {
+    if (deltaY == 0 || paused_) {
+        return;
+    }
+
+    int oldW = g_System.getGameWidth();
+    int oldH = g_System.getGameHeight();
+    g_System.adjustScaleFactor(deltaY > 0 ? 1 : -1);
+    int newW = g_System.getGameWidth();
+    int newH = g_System.getGameHeight();
+
+    if (newW != oldW || newH != oldH) {
+        displayOriginPt_.x += (oldW - newW) / 2;
+        displayOriginPt_.y += (oldH - newH) / 2;
+        handleMouseMotion({last_motion_x_, last_motion_y_}, 0);
+    }
+}
+
 bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     bool consumed = true;
 
