@@ -94,11 +94,12 @@ SystemSDL::~SystemSDL() {
 void SystemSDL::initialize(bool fullscreen) {
     LOG(Log::k_FLG_INFO, "SystemSDL", "initialize", ("initializing System SDL"))
 
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+
     if (SDL_Init( SDL_INIT_VIDEO ) < 0) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
-
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
     pWindow_ = createWindow(fullscreen);
 
@@ -116,6 +117,7 @@ void SystemSDL::initialize(bool fullscreen) {
     SDL_RenderClear(pRenderer_);
 
     // Create offscreen game texture and calculate viewport
+    updateOutputSize();
     calculateGameViewport();
     recreateGameTexture();
 
@@ -163,9 +165,13 @@ SDL_Window * SystemSDL::createWindow(bool fullscreen) {
         sdlWindow = SDL_CreateWindow("Freesynd",
                           SDL_WINDOWPOS_UNDEFINED,
                           SDL_WINDOWPOS_UNDEFINED,
-                          fs_eng::kScreenWidth * 2, fs_eng::kScreenWidth * 3 / 2,
+                          fs_eng::kScreenWidth * 2, fs_eng::kScreenWidth * 3 / 4 * 2,
                           SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI
                           );
+    }
+
+    if (sdlWindow != nullptr) {
+        SDL_SetWindowMinimumSize(sdlWindow, fs_eng::kScreenWidth, fs_eng::kScreenWidth * 3 / 4);
     }
 
     return sdlWindow;
@@ -223,6 +229,20 @@ bool SystemSDL::resetRenderTarget() {
     return true;
 }
 
+void SystemSDL::updateOutputSize() {
+    SDL_Texture *prevTarget = SDL_GetRenderTarget(pRenderer_);
+    if (prevTarget != nullptr) {
+        SDL_SetRenderTarget(pRenderer_, nullptr);
+    }
+    if (SDL_GetRendererOutputSize(pRenderer_, &outputWidth_, &outputHeight_) != 0 ||
+        outputWidth_ <= 0 || outputHeight_ <= 0) {
+        SDL_GetWindowSize(pWindow_, &outputWidth_, &outputHeight_);
+    }
+    if (prevTarget != nullptr) {
+        SDL_SetRenderTarget(pRenderer_, prevTarget);
+    }
+}
+
 int SystemSDL::computeAutoScaleFactor(int outW, int outH) const {
     int n = g_Ctx.getScaleFactor();
     if (n <= 0) {
@@ -242,8 +262,9 @@ int SystemSDL::computeAutoScaleFactor(int outW, int outH) const {
 }
 
 void SystemSDL::calculateGameViewport() {
-    int winW = 0, winH = 0;
-    if (SDL_GetRendererOutputSize(pRenderer_, &winW, &winH) != 0) {
+    int winW = outputWidth_;
+    int winH = outputHeight_;
+    if (winW <= 0 || winH <= 0) {
         SDL_GetWindowSize(pWindow_, &winW, &winH);
     }
 
@@ -301,6 +322,7 @@ void SystemSDL::toggleFullscreen() {
     bool isFullscreen = (SDL_GetWindowFlags(pWindow_) &
         (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
     SDL_SetWindowFullscreen(pWindow_, isFullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    updateOutputSize();
     int oldGameWidth  = gameWidth_;
     int oldGameHeight = gameHeight_;
     calculateGameViewport();
@@ -312,8 +334,9 @@ void SystemSDL::toggleFullscreen() {
 void SystemSDL::adjustScaleFactor(int delta) {
     if (!nativeAspectRatio_ || delta == 0) return;
 
-    int outW = 0, outH = 0;
-    if (SDL_GetRendererOutputSize(pRenderer_, &outW, &outH) != 0) {
+    int outW = outputWidth_;
+    int outH = outputHeight_;
+    if (outW <= 0 || outH <= 0) {
         SDL_GetWindowSize(pWindow_, &outW, &outH);
     }
 
@@ -337,11 +360,11 @@ Point2D SystemSDL::windowToGame(int x, int y) const {
     if (viewportRect_.w == 0 || viewportRect_.h == 0) {
         return {x, y};
     }
-    int winW = 0, winH = 0, outW = 0, outH = 0;
+    int winW = 0, winH = 0;
     SDL_GetWindowSize(pWindow_, &winW, &winH);
-    if (SDL_GetRendererOutputSize(pRenderer_, &outW, &outH) == 0 && winW > 0 && winH > 0) {
-        x = x * outW / winW;
-        y = y * outH / winH;
+    if (outputWidth_ > 0 && outputHeight_ > 0 && winW > 0 && winH > 0) {
+        x = x * outputWidth_ / winW;
+        y = y * outputHeight_ / winH;
     }
     int gx = (x - viewportRect_.x) * gameWidth_  / viewportRect_.w;
     int gy = (y - viewportRect_.y) * gameHeight_ / viewportRect_.h;
@@ -455,6 +478,7 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
         case SDL_WINDOWEVENT:
             if (evtIn.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
                 evtIn.window.event == SDL_WINDOWEVENT_RESIZED) {
+                updateOutputSize();
                 int oldGameWidth  = gameWidth_;
                 int oldGameHeight = gameHeight_;
                 calculateGameViewport();
@@ -595,12 +619,12 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                 // without any screen-edge or Dock friction.
                 // Store the untruncated float deltas so the game can use them
                 // with a sub-pixel accumulator for perfectly smooth scrolling.
-                int winW = 0, winH = 0, outW = 0, outH = 0;
+                int winW = 0, winH = 0;
                 float dpiScaleX = 1.0f, dpiScaleY = 1.0f;
                 SDL_GetWindowSize(pWindow_, &winW, &winH);
-                if (SDL_GetRendererOutputSize(pRenderer_, &outW, &outH) == 0 && winW > 0 && winH > 0) {
-                    dpiScaleX = static_cast<float>(outW) / static_cast<float>(winW);
-                    dpiScaleY = static_cast<float>(outH) / static_cast<float>(winH);
+                if (outputWidth_ > 0 && outputHeight_ > 0 && winW > 0 && winH > 0) {
+                    dpiScaleX = static_cast<float>(outputWidth_) / static_cast<float>(winW);
+                    dpiScaleY = static_cast<float>(outputHeight_) / static_cast<float>(winH);
                 }
                 float scaleX = viewportRect_.w > 0
                     ? static_cast<float>(gameWidth_) * dpiScaleX / static_cast<float>(viewportRect_.w) : 1.0f;
@@ -863,11 +887,11 @@ void SystemSDL::showCursor() {
 void SystemSDL::warpMouseToCenter() {
     int cx = viewportRect_.x + viewportRect_.w / 2;
     int cy = viewportRect_.y + viewportRect_.h / 2;
-    int winW = 0, winH = 0, outW = 0, outH = 0;
+    int winW = 0, winH = 0;
     SDL_GetWindowSize(pWindow_, &winW, &winH);
-    if (SDL_GetRendererOutputSize(pRenderer_, &outW, &outH) == 0 && outW > 0 && outH > 0) {
-        cx = cx * winW / outW;
-        cy = cy * winH / outH;
+    if (outputWidth_ > 0 && outputHeight_ > 0 && winW > 0 && winH > 0) {
+        cx = cx * winW / outputWidth_;
+        cy = cy * winH / outputHeight_;
     }
     SDL_WarpMouseInWindow(pWindow_, cx, cy);
     // Discard the synthetic SDL_MOUSEMOTION event that the warp generates
@@ -888,11 +912,11 @@ void SystemSDL::warpMouseTo(int gameX, int gameY) {
     if (viewportRect_.w == 0 || viewportRect_.h == 0) return;
     int wx = gameX * viewportRect_.w / gameWidth_  + viewportRect_.x;
     int wy = gameY * viewportRect_.h / gameHeight_ + viewportRect_.y;
-    int winW = 0, winH = 0, outW = 0, outH = 0;
+    int winW = 0, winH = 0;
     SDL_GetWindowSize(pWindow_, &winW, &winH);
-    if (SDL_GetRendererOutputSize(pRenderer_, &outW, &outH) == 0 && outW > 0 && outH > 0) {
-        wx = wx * winW / outW;
-        wy = wy * winH / outH;
+    if (outputWidth_ > 0 && outputHeight_ > 0 && winW > 0 && winH > 0) {
+        wx = wx * winW / outputWidth_;
+        wy = wy * winH / outputHeight_;
     }
     SDL_WarpMouseInWindow(pWindow_, wx, wy);
     SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEMOTION);

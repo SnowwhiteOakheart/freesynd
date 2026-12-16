@@ -137,6 +137,8 @@ protected:
 
     //! Sets the key arguments with some key codes
     void fillKeyEvent(SDL_Keysym sym, FS_Event &evtOut);
+    //! Refresh cached backbuffer output size (temporarily unbinding render target)
+    void updateOutputSize();
     //! Compute default integer scale factor for gameplay based on output size
     int computeAutoScaleFactor(int outW, int outH) const;
     //! Compute the centered 4:3 integer-scaled destination rect for the game texture
@@ -176,6 +178,9 @@ protected:
     int gameWidth_;
     //! Runtime gameplay scale factor override (0 = use config / auto)
     int runtimeScaleFactor_ = 0;
+    //! Cached window/renderer backbuffer size in physical pixels
+    int outputWidth_ = 0;
+    int outputHeight_ = 0;
 
     /*!
      * A texture that holds all cursors images.
